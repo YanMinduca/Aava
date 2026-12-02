@@ -55,6 +55,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("remoção de ingressos no painel", () => {
+  it("mostra “Ver ingresso” só nos ingressos válidos e abre a imagem com o QR code para salvar", async () => {
+    renderIt({ eventTitle: "Culto de Jovens", eventDate: "20/12/2026 19:00", lotName: "Geral" });
+    // 2 válidos + 1 com presença confirmada: só os válidos têm o botão.
+    expect(screen.getAllByRole("button", { name: /Ver ingresso/ })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: /Ver ingresso/ })[0]!);
+    expect(await screen.findByText("Ingresso de Ana Souza")).toBeTruthy();
+  });
+
   it("ingresso com presença confirmada não pode ser marcado", () => {
     renderIt();
     expect(

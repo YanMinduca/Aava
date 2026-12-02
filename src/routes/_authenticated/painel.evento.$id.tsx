@@ -136,7 +136,7 @@ function EventAdmin() {
         </TabsList>
 
         {!onlyInvite && <TabsContent value="resumo"><Summary stats={stats.data} loading={stats.isLoading} /></TabsContent>}
-        {canVerify && <TabsContent value="inscricoes"><Registrations eventId={id} title={e.title} onChange={refreshAll} /></TabsContent>}
+        {canVerify && <TabsContent value="inscricoes"><Registrations eventId={id} title={e.title} startsAt={e.starts_at} onChange={refreshAll} /></TabsContent>}
         {canInvite && (
           <TabsContent value="convites">
             <EventInvites
@@ -266,7 +266,7 @@ function Summary({ stats, loading }: { stats: Stats | undefined; loading: boolea
 
 /* ------------------------------ Inscrições ------------------------------ */
 const EVENT_DOC_LABEL: Record<string, string> = { cpf: "CPF", rg: "RG", cnh: "CNH", passaporte: "Passaporte", outro: "Outro documento" };
-function Registrations({ eventId, title, onChange }: { eventId: string; title: string; onChange: () => void }) {
+function Registrations({ eventId, title, startsAt, onChange }: { eventId: string; title: string; startsAt: string; onChange: () => void }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("todas");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -357,7 +357,7 @@ function Registrations({ eventId, title, onChange }: { eventId: string; title: s
 
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
-          {open && <RegistrationDetail reg={open} onChange={() => { regs.refetch(); onChange(); }} />}
+          {open && <RegistrationDetail reg={open} eventTitle={title} eventDate={fmtDateTime(startsAt)} onChange={() => { regs.refetch(); onChange(); }} />}
         </DialogContent>
       </Dialog>
     </div>
@@ -371,7 +371,7 @@ type RegRow = Tables<"event_registrations"> & {
   event_ticket_removals: Tables<"event_ticket_removals">[] | null;
 };
 
-function RegistrationDetail({ reg, onChange }: { reg: RegRow; onChange: () => void }) {
+function RegistrationDetail({ reg, eventTitle, eventDate, onChange }: { reg: RegRow; eventTitle: string; eventDate: string; onChange: () => void }) {
   const pays = [...(reg.event_payments ?? [])].sort((a, b) => a.installment_no - b.installment_no);
   const tickets = [...(reg.event_tickets ?? [])].sort((a, b) => a.seq - b.seq);
   const run = useMutation({
@@ -435,6 +435,9 @@ function RegistrationDetail({ reg, onChange }: { reg: RegRow; onChange: () => vo
           reg={reg}
           tickets={tickets}
           removals={reg.event_ticket_removals ?? []}
+          eventTitle={eventTitle}
+          eventDate={eventDate}
+          lotName={reg.event_lots?.name ?? ""}
           paidSum={pays.filter((p) => p.status === "paid").reduce((a, p) => a + Number(p.amount), 0)}
           onChange={() => { void purgeStorageTrash(); onChange(); }}
         />

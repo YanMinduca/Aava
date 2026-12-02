@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2 } from "lucide-react";
+import { QrCode, Trash2 } from "lucide-react";
 import { eventError, fmtDateTime, moneyBR, TICKET_STATUS } from "@/lib/events";
 import { formatShortCode } from "@/lib/images";
+import { TicketImageDialog, type ShownTicket } from "@/components/events/TicketImageDialog";
 import {
   normalizeReason,
   previewRemoval,
@@ -28,13 +29,21 @@ export function TicketRemoval({
   removals,
   paidSum,
   onChange,
+  eventTitle = "",
+  eventDate = "",
+  lotName = "",
 }: {
   reg: Reg;
   tickets: Tables<"event_tickets">[];
   removals: Tables<"event_ticket_removals">[];
   paidSum: number;
   onChange: () => void;
+  /** Usados na imagem do ingresso (QR code) que o admin pode ver e salvar. */
+  eventTitle?: string;
+  eventDate?: string;
+  lotName?: string;
 }) {
+  const [shown, setShown] = useState<ShownTicket | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [qty, setQty] = useState(1);
   const [open, setOpen] = useState(false);
@@ -140,6 +149,19 @@ export function TicketRemoval({
                     </p>
                   )}
                 </div>
+                {t.status === "valid" && t.code && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() =>
+                      setShown({ code: t.code, holderName: t.holder_name, shortCode: t.short_code, lotName })
+                    }
+                  >
+                    <QrCode className="h-4 w-4" /> Ver ingresso
+                  </Button>
+                )}
               </li>
             );
           })}
@@ -258,6 +280,7 @@ export function TicketRemoval({
           </div>
         </div>
       )}
+      <TicketImageDialog shown={shown} eventTitle={eventTitle} eventDate={eventDate} onClose={() => setShown(null)} />
     </div>
   );
 }

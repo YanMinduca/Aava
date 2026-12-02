@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, Link2, QrCode, Search, Share2, UserPlus, X } from "lucide-react";
+import { Link2, QrCode, Search, UserPlus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { eventError, fmtDateTime, formatCpf, isValidCpf, cpfDigits, TICKET_STATU
 import { dateBR } from "@/lib/church";
 import { useDebounced } from "@/lib/use-debounced";
 import { formatShortCode } from "@/lib/images";
-import { dataUrlToFile, renderTicketPng, ticketFileName } from "@/lib/ticket-image";
+import { TicketImageDialog, type ShownTicket } from "@/components/events/TicketImageDialog";
 
 type Lot = { id: string; name: string };
 
@@ -49,88 +49,6 @@ type Invite = {
 };
 
 type Account = { user_id: string; full_name: string; email: string | null; cpf_end: string };
-
-type Shown = { code: string; holderName: string; shortCode: string; lotName: string };
-
-/** Ingresso pronto para salvar/enviar: imagem com o nome do dono e o QR code. */
-function TicketImageDialog({
-  shown,
-  eventTitle,
-  eventDate,
-  onClose,
-}: {
-  shown: Shown | null;
-  eventTitle: string;
-  eventDate: string;
-  onClose: () => void;
-}) {
-  const [url, setUrl] = useState("");
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setUrl("");
-    setFailed(false);
-    if (!shown) return;
-    let cancelled = false;
-    renderTicketPng({
-      code: shown.code,
-      holderName: shown.holderName,
-      eventTitle,
-      eventDate,
-      shortCode: shown.shortCode,
-      lotName: shown.lotName,
-    })
-      .then((u) => !cancelled && setUrl(u))
-      .catch(() => !cancelled && setFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [shown, eventTitle, eventDate]);
-
-  const filename = ticketFileName(shown?.holderName ?? "");
-
-  async function share() {
-    try {
-      const file = await dataUrlToFile(url, filename);
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `Ingresso — ${eventTitle}` });
-        return;
-      }
-      toast.info("Este aparelho não abre o compartilhamento. Use “Salvar imagem” e envie a foto pelo WhatsApp.");
-    } catch (e) {
-      // Fechar o menu de compartilhar não é erro.
-      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Não foi possível compartilhar. Use “Salvar imagem”.");
-    }
-  }
-
-  return (
-    <Dialog open={!!shown} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Ingresso de {shown?.holderName}</DialogTitle>
-          <DialogDescription>Salve a imagem e envie para a pessoa. O QR code é lido na entrada do evento.</DialogDescription>
-        </DialogHeader>
-        {failed ? (
-          <p className="text-sm text-destructive">Não foi possível gerar a imagem. Tente de novo.</p>
-        ) : url ? (
-          <img src={url} alt={`Ingresso de ${shown?.holderName}`} className="mx-auto w-full max-w-xs rounded-lg border" data-testid="invite-ticket-image" />
-        ) : (
-          <div className="mx-auto aspect-[900/1340] w-full max-w-xs animate-pulse rounded-lg bg-muted" />
-        )}
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button asChild disabled={!url}>
-            <a href={url || undefined} download={filename} aria-disabled={!url}>
-              <Download className="h-4 w-4" /> Salvar imagem
-            </a>
-          </Button>
-          <Button type="button" variant="outline" disabled={!url} onClick={share}>
-            <Share2 className="h-4 w-4" /> Compartilhar
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /** Busca uma conta já cadastrada (nome, CPF, telefone ou e-mail) para vincular ao ingresso. */
 function AccountPicker({
@@ -286,7 +204,7 @@ export function EventInvites({
   const [institution, setInstitution] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
   const [lotId, setLotId] = useState(lots[0]?.id ?? "");
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [shown, setShown] = useState<ShownTicket | null>(null);
   const [linking, setLinking] = useState<Invite | null>(null);
 
   useEffect(() => {
