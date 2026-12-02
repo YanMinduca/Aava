@@ -1,0 +1,371 @@
+From b519e98427d45c396e6ba1edea7fe2104bec625c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 23:19:39 +0000
+Subject: [PATCH] =?UTF-8?q?feat(eventos):=20ver=20e=20salvar=20o=20QR=20co?=
+ =?UTF-8?q?de=20dos=20ingressos=20de=20inscri=C3=A7=C3=B5es=20j=C3=A1=20cr?=
+ =?UTF-8?q?iadas?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/components/events/EventInvites.tsx        | 88 +------------------
+ src/components/events/TicketImageDialog.tsx   | 88 +++++++++++++++++++
+ src/components/events/TicketRemoval.tsx       | 25 +++++-
+ .../_authenticated/painel.evento.$id.tsx      | 11 ++-
+ src/test/ticket-removal.test.tsx              |  8 ++
+ 5 files changed, 130 insertions(+), 90 deletions(-)
+ create mode 100644 src/components/events/TicketImageDialog.tsx
+
+diff --git a/src/components/events/EventInvites.tsx b/src/components/events/EventInvites.tsx
+index 4d5c01d..e5ea358 100644
+--- a/src/components/events/EventInvites.tsx
++++ b/src/components/events/EventInvites.tsx
+@@ -1,7 +1,7 @@
+ import { useEffect, useState } from "react";
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import { toast } from "sonner";
+-import { Download, Link2, QrCode, Search, Share2, UserPlus, X } from "lucide-react";
++import { Link2, QrCode, Search, UserPlus, X } from "lucide-react";
+ import { supabase } from "@/integrations/supabase/client";
+ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+@@ -14,7 +14,7 @@ import { eventError, fmtDateTime, formatCpf, isValidCpf, cpfDigits, TICKET_STATU
+ import { dateBR } from "@/lib/church";
+ import { useDebounced } from "@/lib/use-debounced";
+ import { formatShortCode } from "@/lib/images";
+-import { dataUrlToFile, renderTicketPng, ticketFileName } from "@/lib/ticket-image";
++import { TicketImageDialog, type ShownTicket } from "@/components/events/TicketImageDialog";
+ 
+ type Lot = { id: string; name: string };
+ 
+@@ -50,88 +50,6 @@ type Invite = {
+ 
+ type Account = { user_id: string; full_name: string; email: string | null; cpf_end: string };
+ 
+-type Shown = { code: string; holderName: string; shortCode: string; lotName: string };
+-
+-/** Ingresso pronto para salvar/enviar: imagem com o nome do dono e o QR code. */
+-function TicketImageDialog({
+-  shown,
+-  eventTitle,
+-  eventDate,
+-  onClose,
+-}: {
+-  shown: Shown | null;
+-  eventTitle: string;
+-  eventDate: string;
+-  onClose: () => void;
+-}) {
+-  const [url, setUrl] = useState("");
+-  const [failed, setFailed] = useState(false);
+-
+-  useEffect(() => {
+-    setUrl("");
+-    setFailed(false);
+-    if (!shown) return;
+-    let cancelled = false;
+-    renderTicketPng({
+-      code: shown.code,
+-      holderName: shown.holderName,
+-      eventTitle,
+-      eventDate,
+-      shortCode: shown.shortCode,
+-      lotName: shown.lotName,
+-    })
+-      .then((u) => !cancelled && setUrl(u))
+-      .catch(() => !cancelled && setFailed(true));
+-    return () => {
+-      cancelled = true;
+-    };
+-  }, [shown, eventTitle, eventDate]);
+-
+-  const filename = ticketFileName(shown?.holderName ?? "");
+-
+-  async function share() {
+-    try {
+-      const file = await dataUrlToFile(url, filename);
+-      if (navigator.canShare?.({ files: [file] })) {
+-        await navigator.share({ files: [file], title: `Ingresso — ${eventTitle}` });
+-        return;
+-      }
+-      toast.info("Este aparelho não abre o compartilhamento. Use “Salvar imagem” e envie a foto pelo WhatsApp.");
+-    } catch (e) {
+-      // Fechar o menu de compartilhar não é erro.
+-      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Não foi possível compartilhar. Use “Salvar imagem”.");
+-    }
+-  }
+-
+-  return (
+-    <Dialog open={!!shown} onOpenChange={(o) => !o && onClose()}>
+-      <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto">
+-        <DialogHeader>
+-          <DialogTitle>Ingresso de {shown?.holderName}</DialogTitle>
+-          <DialogDescription>Salve a imagem e envie para a pessoa. O QR code é lido na entrada do evento.</DialogDescription>
+-        </DialogHeader>
+-        {failed ? (
+-          <p className="text-sm text-destructive">Não foi possível gerar a imagem. Tente de novo.</p>
+-        ) : url ? (
+-          <img src={url} alt={`Ingresso de ${shown?.holderName}`} className="mx-auto w-full max-w-xs rounded-lg border" data-testid="invite-ticket-image" />
+-        ) : (
+-          <div className="mx-auto aspect-[900/1340] w-full max-w-xs animate-pulse rounded-lg bg-muted" />
+-        )}
+-        <div className="flex flex-wrap justify-center gap-2">
+-          <Button asChild disabled={!url}>
+-            <a href={url || undefined} download={filename} aria-disabled={!url}>
+-              <Download className="h-4 w-4" /> Salvar imagem
+-            </a>
+-          </Button>
+-          <Button type="button" variant="outline" disabled={!url} onClick={share}>
+-            <Share2 className="h-4 w-4" /> Compartilhar
+-          </Button>
+-        </div>
+-      </DialogContent>
+-    </Dialog>
+-  );
+-}
+-
+ /** Busca uma conta já cadastrada (nome, CPF, telefone ou e-mail) para vincular ao ingresso. */
+ function AccountPicker({
+   account,
+@@ -286,7 +204,7 @@ export function EventInvites({
+   const [institution, setInstitution] = useState("");
+   const [account, setAccount] = useState<Account | null>(null);
+   const [lotId, setLotId] = useState(lots[0]?.id ?? "");
+-  const [shown, setShown] = useState<Shown | null>(null);
++  const [shown, setShown] = useState<ShownTicket | null>(null);
+   const [linking, setLinking] = useState<Invite | null>(null);
+ 
+   useEffect(() => {
+diff --git a/src/components/events/TicketImageDialog.tsx b/src/components/events/TicketImageDialog.tsx
+new file mode 100644
+index 0000000..8e7cb73
+--- /dev/null
++++ b/src/components/events/TicketImageDialog.tsx
+@@ -0,0 +1,88 @@
++import { useEffect, useState } from "react";
++import { toast } from "sonner";
++import { Download, Share2 } from "lucide-react";
++import { Button } from "@/components/ui/button";
++import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
++import { dataUrlToFile, renderTicketPng, ticketFileName } from "@/lib/ticket-image";
++
++export type ShownTicket = { code: string; holderName: string; shortCode: string; lotName: string };
++
++/** Ingresso pronto para salvar/enviar: imagem com o nome do dono e o QR code. */
++export function TicketImageDialog({
++  shown,
++  eventTitle,
++  eventDate,
++  onClose,
++}: {
++  shown: ShownTicket | null;
++  eventTitle: string;
++  eventDate: string;
++  onClose: () => void;
++}) {
++  const [url, setUrl] = useState("");
++  const [failed, setFailed] = useState(false);
++
++  useEffect(() => {
++    setUrl("");
++    setFailed(false);
++    if (!shown) return;
++    let cancelled = false;
++    renderTicketPng({
++      code: shown.code,
++      holderName: shown.holderName,
++      eventTitle,
++      eventDate,
++      shortCode: shown.shortCode,
++      lotName: shown.lotName,
++    })
++      .then((u) => !cancelled && setUrl(u))
++      .catch(() => !cancelled && setFailed(true));
++    return () => {
++      cancelled = true;
++    };
++  }, [shown, eventTitle, eventDate]);
++
++  const filename = ticketFileName(shown?.holderName ?? "");
++
++  async function share() {
++    try {
++      const file = await dataUrlToFile(url, filename);
++      if (navigator.canShare?.({ files: [file] })) {
++        await navigator.share({ files: [file], title: `Ingresso — ${eventTitle}` });
++        return;
++      }
++      toast.info("Este aparelho não abre o compartilhamento. Use “Salvar imagem” e envie a foto pelo WhatsApp.");
++    } catch (e) {
++      // Fechar o menu de compartilhar não é erro.
++      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Não foi possível compartilhar. Use “Salvar imagem”.");
++    }
++  }
++
++  return (
++    <Dialog open={!!shown} onOpenChange={(o) => !o && onClose()}>
++      <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto">
++        <DialogHeader>
++          <DialogTitle>Ingresso de {shown?.holderName}</DialogTitle>
++          <DialogDescription>Salve a imagem e envie para a pessoa. O QR code é lido na entrada do evento.</DialogDescription>
++        </DialogHeader>
++        {failed ? (
++          <p className="text-sm text-destructive">Não foi possível gerar a imagem. Tente de novo.</p>
++        ) : url ? (
++          <img src={url} alt={`Ingresso de ${shown?.holderName}`} className="mx-auto w-full max-w-xs rounded-lg border" data-testid="invite-ticket-image" />
++        ) : (
++          <div className="mx-auto aspect-[900/1340] w-full max-w-xs animate-pulse rounded-lg bg-muted" />
++        )}
++        <div className="flex flex-wrap justify-center gap-2">
++          <Button asChild disabled={!url}>
++            <a href={url || undefined} download={filename} aria-disabled={!url}>
++              <Download className="h-4 w-4" /> Salvar imagem
++            </a>
++          </Button>
++          <Button type="button" variant="outline" disabled={!url} onClick={share}>
++            <Share2 className="h-4 w-4" /> Compartilhar
++          </Button>
++        </div>
++      </DialogContent>
++    </Dialog>
++  );
++}
+diff --git a/src/components/events/TicketRemoval.tsx b/src/components/events/TicketRemoval.tsx
+index 0b9752b..884f1d6 100644
+--- a/src/components/events/TicketRemoval.tsx
++++ b/src/components/events/TicketRemoval.tsx
+@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
+ import { Label } from "@/components/ui/label";
+ import { Textarea } from "@/components/ui/textarea";
+ import { Checkbox } from "@/components/ui/checkbox";
+-import { Trash2 } from "lucide-react";
++import { QrCode, Trash2 } from "lucide-react";
+ import { eventError, fmtDateTime, moneyBR, TICKET_STATUS } from "@/lib/events";
+ import { formatShortCode } from "@/lib/images";
++import { TicketImageDialog, type ShownTicket } from "@/components/events/TicketImageDialog";
+ import {
+   normalizeReason,
+   previewRemoval,
+@@ -28,13 +29,21 @@ export function TicketRemoval({
+   removals,
+   paidSum,
+   onChange,
++  eventTitle = "",
++  eventDate = "",
++  lotName = "",
+ }: {
+   reg: Reg;
+   tickets: Tables<"event_tickets">[];
+   removals: Tables<"event_ticket_removals">[];
+   paidSum: number;
+   onChange: () => void;
++  /** Usados na imagem do ingresso (QR code) que o admin pode ver e salvar. */
++  eventTitle?: string;
++  eventDate?: string;
++  lotName?: string;
+ }) {
++  const [shown, setShown] = useState<ShownTicket | null>(null);
+   const [picked, setPicked] = useState<Set<string>>(new Set());
+   const [qty, setQty] = useState(1);
+   const [open, setOpen] = useState(false);
+@@ -140,6 +149,19 @@ export function TicketRemoval({
+                     </p>
+                   )}
+                 </div>
++                {t.status === "valid" && t.code && (
++                  <Button
++                    type="button"
++                    size="sm"
++                    variant="outline"
++                    className="shrink-0"
++                    onClick={() =>
++                      setShown({ code: t.code, holderName: t.holder_name, shortCode: t.short_code, lotName })
++                    }
++                  >
++                    <QrCode className="h-4 w-4" /> Ver ingresso
++                  </Button>
++                )}
+               </li>
+             );
+           })}
+@@ -258,6 +280,7 @@ export function TicketRemoval({
+           </div>
+         </div>
+       )}
++      <TicketImageDialog shown={shown} eventTitle={eventTitle} eventDate={eventDate} onClose={() => setShown(null)} />
+     </div>
+   );
+ }
+diff --git a/src/routes/_authenticated/painel.evento.$id.tsx b/src/routes/_authenticated/painel.evento.$id.tsx
+index 05cf184..f3b433a 100644
+--- a/src/routes/_authenticated/painel.evento.$id.tsx
++++ b/src/routes/_authenticated/painel.evento.$id.tsx
+@@ -136,7 +136,7 @@ function EventAdmin() {
+         </TabsList>
+ 
+         {!onlyInvite && <TabsContent value="resumo"><Summary stats={stats.data} loading={stats.isLoading} /></TabsContent>}
+-        {canVerify && <TabsContent value="inscricoes"><Registrations eventId={id} title={e.title} onChange={refreshAll} /></TabsContent>}
++        {canVerify && <TabsContent value="inscricoes"><Registrations eventId={id} title={e.title} startsAt={e.starts_at} onChange={refreshAll} /></TabsContent>}
+         {canInvite && (
+           <TabsContent value="convites">
+             <EventInvites
+@@ -266,7 +266,7 @@ function Summary({ stats, loading }: { stats: Stats | undefined; loading: boolea
+ 
+ /* ------------------------------ Inscrições ------------------------------ */
+ const EVENT_DOC_LABEL: Record<string, string> = { cpf: "CPF", rg: "RG", cnh: "CNH", passaporte: "Passaporte", outro: "Outro documento" };
+-function Registrations({ eventId, title, onChange }: { eventId: string; title: string; onChange: () => void }) {
++function Registrations({ eventId, title, startsAt, onChange }: { eventId: string; title: string; startsAt: string; onChange: () => void }) {
+   const [search, setSearch] = useState("");
+   const [filter, setFilter] = useState("todas");
+   const [openId, setOpenId] = useState<string | null>(null);
+@@ -357,7 +357,7 @@ function Registrations({ eventId, title, onChange }: { eventId: string; title: s
+ 
+       <Dialog open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
+         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+-          {open && <RegistrationDetail reg={open} onChange={() => { regs.refetch(); onChange(); }} />}
++          {open && <RegistrationDetail reg={open} eventTitle={title} eventDate={fmtDateTime(startsAt)} onChange={() => { regs.refetch(); onChange(); }} />}
+         </DialogContent>
+       </Dialog>
+     </div>
+@@ -371,7 +371,7 @@ type RegRow = Tables<"event_registrations"> & {
+   event_ticket_removals: Tables<"event_ticket_removals">[] | null;
+ };
+ 
+-function RegistrationDetail({ reg, onChange }: { reg: RegRow; onChange: () => void }) {
++function RegistrationDetail({ reg, eventTitle, eventDate, onChange }: { reg: RegRow; eventTitle: string; eventDate: string; onChange: () => void }) {
+   const pays = [...(reg.event_payments ?? [])].sort((a, b) => a.installment_no - b.installment_no);
+   const tickets = [...(reg.event_tickets ?? [])].sort((a, b) => a.seq - b.seq);
+   const run = useMutation({
+@@ -435,6 +435,9 @@ function RegistrationDetail({ reg, onChange }: { reg: RegRow; onChange: () => vo
+           reg={reg}
+           tickets={tickets}
+           removals={reg.event_ticket_removals ?? []}
++          eventTitle={eventTitle}
++          eventDate={eventDate}
++          lotName={reg.event_lots?.name ?? ""}
+           paidSum={pays.filter((p) => p.status === "paid").reduce((a, p) => a + Number(p.amount), 0)}
+           onChange={() => { void purgeStorageTrash(); onChange(); }}
+         />
+diff --git a/src/test/ticket-removal.test.tsx b/src/test/ticket-removal.test.tsx
+index 79b072b..89cc4a9 100644
+--- a/src/test/ticket-removal.test.tsx
++++ b/src/test/ticket-removal.test.tsx
+@@ -55,6 +55,14 @@ beforeEach(() => {
+ afterEach(cleanup);
+ 
+ describe("remoção de ingressos no painel", () => {
++  it("mostra “Ver ingresso” só nos ingressos válidos e abre a imagem com o QR code para salvar", async () => {
++    renderIt({ eventTitle: "Culto de Jovens", eventDate: "20/12/2026 19:00", lotName: "Geral" });
++    // 2 válidos + 1 com presença confirmada: só os válidos têm o botão.
++    expect(screen.getAllByRole("button", { name: /Ver ingresso/ })).toHaveLength(2);
++    fireEvent.click(screen.getAllByRole("button", { name: /Ver ingresso/ })[0]!);
++    expect(await screen.findByText("Ingresso de Ana Souza")).toBeTruthy();
++  });
++
+   it("ingresso com presença confirmada não pode ser marcado", () => {
+     renderIt();
+     expect(
+-- 
+2.43.0
+
