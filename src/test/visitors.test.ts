@@ -7,7 +7,7 @@ describe("visitantes", () => {
     const list = [
       { id: "1", status: "membro" },
       { id: "2", status: "visitante" },
-      { id: "3", status: "membro_ativo" },
+      { id: "3", status: "kids" },
       { id: "4", status: "visitante" },
       { id: "5", status: "inativo" },
     ];
