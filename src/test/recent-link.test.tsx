@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                 full_name: "Maria Silva",
                 email: "maria@x.com",
                 phone: null,
-                status: "membro_ativo",
+                status: "membro",
               },
             ],
             error: null,

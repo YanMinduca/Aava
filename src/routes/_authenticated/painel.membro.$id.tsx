@@ -180,7 +180,7 @@ function MemberProfile() {
           <div>
             <h1 className="text-3xl text-foreground">{m.full_name}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Badge variant={m.status === "membro_ativo" ? "default" : "secondary"}>
+              <Badge variant={m.status === "membro" ? "default" : "secondary"}>
                 {MEMBER_STATUS[m.status] ?? m.status}
               </Badge>
               {m.baptized && <Badge variant="outline">Batizado</Badge>}

@@ -87,10 +87,9 @@ export const ROLE_LABELS: Record<string, string> = {
 export const MEMBER_STATUS: Record<string, string> = {
   visitante: "Visitante",
   membro: "Membro",
-  membro_ativo: "Membro ativo",
-  afastado: "Afastado",
+  adolescente: "Adolescente",
+  kids: "Kids",
   inativo: "Inativo",
-  outro: "Outro",
 };
 
 export const APPROVAL_LABELS: Record<string, string> = {
