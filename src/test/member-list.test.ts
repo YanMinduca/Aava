@@ -14,7 +14,7 @@ const people = [
     full_name: "Bruno Reis",
     birth_date: "2005-12-31",
     registration_number: "105",
-    status: "afastado",
+    status: "adolescente",
   },
   { full_name: "Zélia Prado", birth_date: "1975-07-07", registration_number: "", status: "membro" },
 ];
@@ -94,7 +94,7 @@ describe("countByStatus", () => {
   it("conta cada status separado, na ordem do sistema, sem os que têm zero", () => {
     expect(countByStatus(people)).toEqual([
       { status: "membro", label: "Membro", count: 3 },
-      { status: "afastado", label: "Afastado", count: 1 },
+      { status: "adolescente", label: "Adolescente", count: 1 },
       { status: "inativo", label: "Inativo", count: 1 },
     ]);
   });
