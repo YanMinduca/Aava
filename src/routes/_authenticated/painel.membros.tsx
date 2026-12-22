@@ -287,7 +287,7 @@ function MembersPage() {
                       <td className="p-4 text-muted-foreground">{m.phone}<br />{m.email}</td>
                       <td className="p-4 text-muted-foreground">{[deptNames(m.id).join(", "), roleName(m.church_role_id)].filter(Boolean).join(" · ") || "—"}</td>
                       <td className="p-4">
-                        <Badge variant={m.status === "membro_ativo" ? "default" : "secondary"}>{MEMBER_STATUS[m.status] ?? m.status}</Badge>
+                        <Badge variant={m.status === "membro" ? "default" : "secondary"}>{MEMBER_STATUS[m.status] ?? m.status}</Badge>
                         {m.approval_status === "recusado" && <p className="mt-1 text-xs text-destructive">Recusado</p>}
                       </td>
                       <td className="p-4"><AccountBadge linked={!!m.user_id} email={accountEmail(m.user_id)} /></td>
